@@ -197,3 +197,4 @@ kubectl delete -k .
 kubectl delete namespace vk-platform
 ```
 # k8s-manifests
+# k8s-manifests
