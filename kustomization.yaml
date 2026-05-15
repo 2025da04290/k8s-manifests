@@ -1,30 +1,21 @@
+# =============================================================================
+# Root Kustomization - VK Microservices Platform
+# =============================================================================
+# Purpose: Root kustomization file that references the local overlay by default
+#
+# For environment-specific deployments, use:
+#   kubectl apply -k overlays/local/      # Local/Minikube
+#   kubectl apply -k overlays/staging/    # Staging
+#   kubectl apply -k overlays/production/ # Production
+#
+# Or use the deployment scripts:
+#   ./scripts/deploy.sh local
+#   ./scripts/deploy.sh staging
+#   ./scripts/deploy.sh production
+# =============================================================================
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: vk-platform
-
+# Reference the local overlay by default
 resources:
-  # Base resources (namespace, secrets)
-  - base/namespace.yaml
-  - base/jwt-secret.yaml
-  - base/ghcr-secret.yaml
-
-  # Service Discovery (deploy first)
-  - service-discovery/deployment.yaml
-  - service-discovery/service.yaml
-
-  # Auth Service
-  - auth-service/deployment.yaml
-  - auth-service/service.yaml
-
-  # Order Service
-  - order-service/deployment.yaml
-  - order-service/service.yaml
-
-  # API Gateway (deploy last)
-  - api-gateway/deployment.yaml
-  - api-gateway/service.yaml
-
-commonLabels:
-  platform: vk-microservices
-  managed-by: kustomize
+  - overlays/local

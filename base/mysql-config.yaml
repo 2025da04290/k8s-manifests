@@ -1,0 +1,73 @@
+# =============================================================================
+# MySQL Server Configuration - ConfigMap
+# =============================================================================
+# Purpose: MySQL server tuning parameters
+# Mounted at: /etc/mysql/conf.d in database containers
+#
+# These settings optimize MySQL for container environments with limited resources.
+# Adjust for production based on available memory and workload.
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+  labels:
+    component: database
+    tier: config
+data:
+  # Custom MySQL configuration file
+  custom.cnf: |
+    [mysqld]
+    # ===========================================
+    # Character Set and Collation
+    # ===========================================
+    character-set-server=utf8mb4
+    collation-server=utf8mb4_unicode_ci
+
+    # ===========================================
+    # InnoDB Buffer Pool (main memory setting)
+    # ===========================================
+    # Set to ~70% of container memory limit
+    # For 512Mi limit, use 256M-384M
+    innodb_buffer_pool_size=256M
+
+    # ===========================================
+    # Connection Settings
+    # ===========================================
+    max_connections=100
+    max_connect_errors=10000
+    wait_timeout=28800
+    interactive_timeout=28800
+
+    # ===========================================
+    # Query Cache (disabled in MySQL 8.0+)
+    # ===========================================
+    # query_cache_type=0
+    # query_cache_size=0
+
+    # ===========================================
+    # Logging
+    # ===========================================
+    # Enable slow query log for debugging
+    slow_query_log=1
+    slow_query_log_file=/var/lib/mysql/slow.log
+    long_query_time=2
+
+    # General log (disable in production)
+    general_log=0
+
+    # ===========================================
+    # Binary Logging (for replication)
+    # ===========================================
+    # Disable for single-node development
+    skip-log-bin
+
+    # ===========================================
+    # Performance Optimizations
+    # ===========================================
+    innodb_flush_log_at_trx_commit=2
+    innodb_flush_method=O_DIRECT
+    innodb_log_file_size=64M
+
+    [client]
+    default-character-set=utf8mb4

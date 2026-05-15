@@ -1,40 +1,113 @@
+# =============================================================================
+# API Gateway - Deployment
+# =============================================================================
+# Purpose: Spring Cloud Gateway - single entry point for all microservices
+# Features:
+#   - Request routing to backend services
+#   - JWT authentication validation
+#   - Rate limiting, circuit breaker (if configured)
+#   - Load balancing across service instances
+# Port: 9080
+# =============================================================================
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: api-gateway
   labels:
     app: api-gateway
+    component: gateway
+    tier: edge
     version: v1
 spec:
+  # Multiple replicas for high availability
   replicas: 2
   selector:
     matchLabels:
       app: api-gateway
+  # Rolling update for zero-downtime deployments
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     metadata:
       labels:
         app: api-gateway
+        component: gateway
+        tier: edge
         version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9080"
+        prometheus.io/path: "/actuator/prometheus"
     spec:
-      imagePullSecrets:
-        - name: ghcr-secret
+      # Note: imagePullSecrets not needed for public images
+      # If using private registry, uncomment:
+      # imagePullSecrets:
+      #   - name: ghcr-secret
+
+      # =======================================================================
+      # Init Containers - Wait for service discovery
+      # =======================================================================
+      initContainers:
+        # Wait for Eureka to be ready before starting Gateway
+        - name: wait-for-eureka
+          image: busybox:1.36
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for service-discovery to be ready..."
+              until nc -z service-discovery 8761; do
+                echo "service-discovery is not ready - sleeping 5s"
+                sleep 5
+              done
+              echo "service-discovery is ready!"
+          resources:
+            requests:
+              memory: "16Mi"
+              cpu: "10m"
+            limits:
+              memory: "32Mi"
+              cpu: "50m"
+
+      # =======================================================================
+      # Main Container
+      # =======================================================================
       containers:
         - name: api-gateway
-          image: ghcr.io/vkuppan/api-gateway:latest
+          image: ghcr.io/2025da04290/api-gateway:sha-4667939@sha256:ee330efd15d924f629f36446b64949c6cf9d473506719bdea864c48d65b31990
           imagePullPolicy: Always
           ports:
             - containerPort: 9080
               name: http
+              protocol: TCP
+          # Environment variables
           env:
+            # Spring profile for containerized environment
             - name: SPRING_PROFILES_ACTIVE
               value: "docker"
+            # JVM memory settings optimized for container
             - name: JAVA_OPTS
-              value: "-Xms256m -Xmx512m"
+              value: "-Xms256m -Xmx384m -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+
+            # ===== Service Discovery Configuration =====
+            - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+              valueFrom:
+                configMapKeyRef:
+                  name: services-config
+                  key: eureka-url
+
+            # ===== JWT Configuration =====
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: jwt-secret
                   key: secret
+
+          # Resource limits and requests
           resources:
             requests:
               memory: "256Mi"
@@ -42,15 +115,47 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "500m"
+
+          # Readiness probe - determines when pod is ready to receive traffic
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 9080
-            initialDelaySeconds: 30
+            initialDelaySeconds: 45
             periodSeconds: 10
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 3
+
+          # Liveness probe - determines if pod should be restarted
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 9080
-            initialDelaySeconds: 60
+            initialDelaySeconds: 90
             periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          # Startup probe - allows extra time for initial startup
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 9080
+            periodSeconds: 10
+            failureThreshold: 30
+
+      # Graceful shutdown
+      terminationGracePeriodSeconds: 60
+
+      # Pod scheduling preferences
+      affinity:
+        # Spread pods across nodes for high availability
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: api-gateway
+                topologyKey: kubernetes.io/hostname

@@ -1,0 +1,24 @@
+# =============================================================================
+# Frontend - Service
+# =============================================================================
+# Purpose: Expose frontend deployment within the cluster
+# Type: ClusterIP (use NodePort in local overlay for external access)
+# Port: 80
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+    component: ui
+    tier: presentation
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP

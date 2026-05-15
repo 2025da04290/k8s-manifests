@@ -1,0 +1,59 @@
+.
+├── api-gateway
+│   ├── deployment.yaml
+│   ├── kustomization.yaml
+│   └── service.yaml
+├── auth-service
+│   ├── deployment.yaml
+│   ├── kustomization.yaml
+│   └── service.yaml
+├── base
+│   ├── auth-db-secret.yaml
+│   ├── database-config.yaml
+│   ├── ghcr-secret.yaml
+│   ├── jwt-secret.yaml
+│   ├── kustomization.yaml
+│   ├── mysql-config.yaml
+│   ├── namespace.yaml
+│   ├── order-db-secret.yaml
+│   └── services-config.yaml
+├── databases
+│   ├── auth-db
+│   │   ├── deployment.yaml
+│   │   ├── kustomization.yaml
+│   │   ├── pvc.yaml
+│   │   └── service.yaml
+│   └── order-db
+│       ├── deployment.yaml
+│       ├── kustomization.yaml
+│       ├── pvc.yaml
+│       └── service.yaml
+├── frontend
+│   ├── deployment.yaml
+│   ├── kustomization.yaml
+│   └── service.yaml
+├── kustomization.yaml
+├── LEARNING_GUIDE.md
+├── order-service
+│   ├── deployment.yaml
+│   ├── kustomization.yaml
+│   └── service.yaml
+├── overlays
+│   ├── local
+│   │   └── kustomization.yaml
+│   ├── production
+│   │   └── kustomization.yaml
+│   └── staging
+│       └── kustomization.yaml
+├── README.md
+├── scripts
+│   ├── cleanup.sh
+│   ├── config.sh
+│   ├── deploy.sh
+│   ├── port-forward.sh
+│   └── status.sh
+└── service-discovery
+    ├── deployment.yaml
+    ├── kustomization.yaml
+    └── service.yaml
+

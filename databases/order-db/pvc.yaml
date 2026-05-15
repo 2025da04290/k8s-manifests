@@ -1,0 +1,27 @@
+# =============================================================================
+# Order Database - PersistentVolumeClaim
+# =============================================================================
+# Purpose: Provides persistent storage for the order-service MySQL database
+# Storage: Uses Minikube's standard StorageClass for dynamic provisioning
+# Size: 1Gi (adjust based on expected data volume)
+# Access Mode: ReadWriteOnce (single node access, typical for databases)
+# =============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: order-db-pvc
+  labels:
+    app: order-db
+    component: database
+    tier: data
+spec:
+  # StorageClass 'standard' is available in Minikube by default
+  # For cloud deployments, change to: gp2 (AWS), standard (GCP), managed-premium (Azure)
+  storageClassName: standard
+  accessModes:
+    # ReadWriteOnce: Volume can be mounted as read-write by a single node
+    - ReadWriteOnce
+  resources:
+    requests:
+      # Storage size - adjust based on your data requirements
+      storage: 1Gi

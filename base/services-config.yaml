@@ -1,0 +1,46 @@
+# =============================================================================
+# Services Configuration - ConfigMap
+# =============================================================================
+# Purpose: Service discovery and inter-service communication configuration
+# Contains: Eureka URL, API Gateway URL, and other service endpoints
+#
+# This ConfigMap is referenced by all application services for:
+# - Registering with Eureka service discovery
+# - Inter-service communication URLs
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: services-config
+  labels:
+    component: config
+    tier: infrastructure
+data:
+  # ===========================================
+  # Eureka Service Discovery Configuration
+  # ===========================================
+  # URL for Eureka server - used by all services for registration
+  # Format: http://<service-name>:<port>/eureka/
+  eureka-url: "http://service-discovery:8761/eureka/"
+  eureka-hostname: "service-discovery"
+  eureka-port: "8761"
+
+  # ===========================================
+  # API Gateway Configuration
+  # ===========================================
+  api-gateway-url: "http://api-gateway:9080"
+  api-gateway-port: "9080"
+
+  # ===========================================
+  # Service Endpoints (for inter-service calls)
+  # ===========================================
+  auth-service-url: "http://auth-service:8081"
+  order-service-url: "http://order-service:8082"
+
+  # ===========================================
+  # Application Settings
+  # ===========================================
+  # Default Spring profile for Kubernetes deployment
+  spring-profile: "docker"
+  # Logging level (DEBUG, INFO, WARN, ERROR)
+  log-level: "INFO"

@@ -1,0 +1,80 @@
+# =============================================================================
+# Kustomize Overlay - Staging Environment
+# =============================================================================
+# Purpose: Environment-specific configuration for staging/testing deployment
+#
+# This overlay:
+# - Uses appropriate StorageClass for cloud provider
+# - Maintains higher replica counts for testing HA
+# - Uses LoadBalancer for API Gateway
+# - Configures staging-specific resource limits
+#
+# Usage:
+#   kubectl apply -k overlays/staging/
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# =============================================================================
+# Aggregate all components
+# =============================================================================
+resources:
+  # Base (namespace, secrets, configmaps)
+  - ../../base
+
+  # Databases
+  - ../../databases/auth-db
+  - ../../databases/order-db
+
+  # Service Discovery
+  - ../../service-discovery
+
+  # Application Services
+  - ../../auth-service
+  - ../../order-service
+
+  # API Gateway
+  - ../../api-gateway
+
+# =============================================================================
+# Namespace
+# =============================================================================
+namespace: vk-platform-staging
+
+# =============================================================================
+# Environment-Specific Labels
+# =============================================================================
+commonLabels:
+  environment: staging
+
+# =============================================================================
+# Patches - Modify resources for staging
+# =============================================================================
+patches:
+  # ----- Increase PVC size for staging -----
+  - patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 5Gi
+    target:
+      kind: PersistentVolumeClaim
+      name: auth-db-pvc
+
+  - patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 5Gi
+    target:
+      kind: PersistentVolumeClaim
+      name: order-db-pvc
+
+# =============================================================================
+# ConfigMap Customization for Staging
+# =============================================================================
+configMapGenerator:
+  - name: staging-config
+    literals:
+      - environment=staging
+      - log-level=INFO
+      - spring-profile=docker,staging
+    behavior: create

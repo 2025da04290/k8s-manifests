@@ -1,0 +1,28 @@
+# =============================================================================
+# Auth Database - Service
+# =============================================================================
+# Purpose: Provides stable network endpoint for auth-db within the cluster
+# Type: ClusterIP (internal access only - databases should not be exposed)
+# DNS: auth-db.vk-platform.svc.cluster.local
+# Port: 3306 (MySQL default)
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-db
+  labels:
+    app: auth-db
+    component: database
+    tier: data
+spec:
+  # ClusterIP - internal access only (recommended for databases)
+  type: ClusterIP
+  # Headless service option for StatefulSet (uncomment if using StatefulSet)
+  # clusterIP: None
+  ports:
+    - port: 3306
+      targetPort: 3306
+      protocol: TCP
+      name: mysql
+  selector:
+    app: auth-db

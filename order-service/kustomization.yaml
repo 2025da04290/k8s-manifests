@@ -1,0 +1,15 @@
+# =============================================================================
+# Order Service - Kustomization
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: vk-platform
+
+resources:
+  - deployment.yaml
+  - service.yaml
+
+commonLabels:
+  platform: vk-microservices
+  managed-by: kustomize

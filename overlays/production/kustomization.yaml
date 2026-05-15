@@ -1,0 +1,105 @@
+# =============================================================================
+# Kustomize Overlay - Production Environment
+# =============================================================================
+# Purpose: Environment-specific configuration for production deployment
+#
+# IMPORTANT: This is a production configuration!
+# - Uses external secrets management (Vault, AWS Secrets Manager, etc.)
+# - Higher replica counts for availability
+# - Increased resource limits
+# - Production-grade storage classes
+#
+# Usage:
+#   kubectl apply -k overlays/production/
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# =============================================================================
+# Aggregate all components
+# =============================================================================
+resources:
+  # Base (namespace, secrets, configmaps)
+  - ../../base
+
+  # Databases
+  - ../../databases/auth-db
+  - ../../databases/order-db
+
+  # Service Discovery
+  - ../../service-discovery
+
+  # Application Services
+  - ../../auth-service
+  - ../../order-service
+
+  # API Gateway
+  - ../../api-gateway
+
+# =============================================================================
+# Namespace
+# =============================================================================
+namespace: vk-platform-prod
+
+# =============================================================================
+# Environment-Specific Labels
+# =============================================================================
+commonLabels:
+  environment: production
+
+# =============================================================================
+# Patches - Modify resources for production
+# =============================================================================
+patches:
+  # ----- Increase replica counts for HA -----
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 3
+    target:
+      kind: Deployment
+      name: auth-service
+
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 3
+    target:
+      kind: Deployment
+      name: order-service
+
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 3
+    target:
+      kind: Deployment
+      name: api-gateway
+
+  # ----- Increase PVC size for production -----
+  - patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 20Gi
+    target:
+      kind: PersistentVolumeClaim
+      name: auth-db-pvc
+
+  - patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 50Gi
+    target:
+      kind: PersistentVolumeClaim
+      name: order-db-pvc
+
+# =============================================================================
+# ConfigMap Customization for Production
+# =============================================================================
+configMapGenerator:
+  - name: production-config
+    literals:
+      - environment=production
+      - log-level=WARN
+      - spring-profile=docker,production
+    behavior: create

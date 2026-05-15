@@ -1,0 +1,36 @@
+# =============================================================================
+# Kustomize Base Configuration
+# =============================================================================
+# Purpose: Base resources that are common across all environments
+# Contains only files within this directory
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Namespace for all resources
+namespace: vk-platform
+
+# =============================================================================
+# Resource References (only files in this directory)
+# =============================================================================
+resources:
+  # Infrastructure
+  - namespace.yaml
+
+  # Secrets
+  - jwt-secret.yaml
+  # - ghcr-secret.yaml  # Not needed for public images
+  - auth-db-secret.yaml
+  - order-db-secret.yaml
+
+  # ConfigMaps
+  - database-config.yaml
+  - mysql-config.yaml
+  - services-config.yaml
+
+# =============================================================================
+# Common Labels
+# =============================================================================
+commonLabels:
+  platform: vk-microservices
+  managed-by: kustomize

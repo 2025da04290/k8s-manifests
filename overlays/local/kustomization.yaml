@@ -1,0 +1,162 @@
+# =============================================================================
+# Kustomize Overlay - Local/Minikube Environment
+# =============================================================================
+# Purpose: Environment-specific configuration for local Minikube deployment
+#
+# This overlay aggregates all components and applies local-specific patches:
+# - Single replica for each service
+# - NodePort for API Gateway (port 30080)
+# - NodePort for Frontend (port 30000)
+# - Debug logging enabled
+#
+# Usage:
+#   kubectl apply -k overlays/local/
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# =============================================================================
+# Aggregate all components
+# =============================================================================
+resources:
+  # Base (namespace, secrets, configmaps)
+  - ../../base
+
+  # Databases (deploy first)
+  - ../../databases/auth-db
+  - ../../databases/order-db
+
+  # Service Discovery (deploy before application services)
+  - ../../service-discovery
+
+  # Application Services
+  - ../../auth-service
+  - ../../order-service
+
+  # API Gateway
+  - ../../api-gateway
+
+  # Frontend (Angular UI)
+  - ../../frontend
+
+# =============================================================================
+# Namespace
+# =============================================================================
+namespace: vk-platform
+
+# =============================================================================
+# Environment-Specific Labels
+# =============================================================================
+commonLabels:
+  environment: local
+
+# =============================================================================
+# Patches - Modify resources for local environment
+# =============================================================================
+patches:
+  # ----- Reduce replicas for local development -----
+  # Auth Service: 2 -> 1 replica
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: auth-service
+
+  # Order Service: 2 -> 1 replica
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: order-service
+
+  # API Gateway: 2 -> 1 replica
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: api-gateway
+
+  # ----- Change API Gateway to NodePort for Minikube access -----
+  - patch: |-
+      - op: replace
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30080
+    target:
+      kind: Service
+      name: api-gateway
+
+  # ----- Increase startup probe timeout for slow Minikube startup -----
+  # Allow 10 minutes (60 checks * 10 seconds) for Spring Boot to start
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/failureThreshold
+        value: 60
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/periodSeconds
+        value: 10
+    target:
+      kind: Deployment
+      name: auth-service
+
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/failureThreshold
+        value: 60
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/periodSeconds
+        value: 10
+    target:
+      kind: Deployment
+      name: order-service
+
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/failureThreshold
+        value: 60
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/periodSeconds
+        value: 10
+    target:
+      kind: Deployment
+      name: api-gateway
+
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/failureThreshold
+        value: 60
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/periodSeconds
+        value: 10
+    target:
+      kind: Deployment
+      name: service-discovery
+
+  # Frontend: 2 -> 1 replica
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: frontend
+
+  # ----- Change Frontend to NodePort for Minikube access -----
+  - patch: |-
+      - op: replace
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30000
+    target:
+      kind: Service
+      name: frontend

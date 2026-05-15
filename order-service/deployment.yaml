@@ -1,51 +1,217 @@
+# =============================================================================
+# Order Service - Deployment
+# =============================================================================
+# Purpose: Order management microservice
+# Dependencies:
+#   - service-discovery (Eureka) for service registration
+#   - order-db (MySQL) for order data persistence
+#   - auth-service for authentication (via API Gateway)
+# Port: 8082
+# =============================================================================
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: order-service
   labels:
     app: order-service
+    component: backend
+    tier: application
     version: v1
 spec:
+  # Multiple replicas for high availability
   replicas: 2
   selector:
     matchLabels:
       app: order-service
+  # Rolling update strategy for zero-downtime deployments
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     metadata:
       labels:
         app: order-service
+        component: backend
+        tier: application
         version: v1
+      # Annotations for monitoring and debugging
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+        prometheus.io/path: "/actuator/prometheus"
     spec:
-      imagePullSecrets:
-        - name: ghcr-secret
+      # Note: imagePullSecrets not needed for public images
+      # If using private registry, uncomment:
+      # imagePullSecrets:
+      #   - name: ghcr-secret
+
+      # =======================================================================
+      # Init Containers - Wait for dependencies before starting main container
+      # =======================================================================
+      initContainers:
+        # Wait for MySQL database to be ready
+        - name: wait-for-db
+          image: busybox:1.36
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for order-db to be ready..."
+              until nc -z order-db 3306; do
+                echo "order-db is not ready - sleeping 5s"
+                sleep 5
+              done
+              echo "order-db is ready!"
+          resources:
+            requests:
+              memory: "16Mi"
+              cpu: "10m"
+            limits:
+              memory: "32Mi"
+              cpu: "50m"
+
+        # Wait for Eureka service discovery to be ready
+        - name: wait-for-eureka
+          image: busybox:1.36
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for service-discovery to be ready..."
+              until nc -z service-discovery 8761; do
+                echo "service-discovery is not ready - sleeping 5s"
+                sleep 5
+              done
+              echo "service-discovery is ready!"
+          resources:
+            requests:
+              memory: "16Mi"
+              cpu: "10m"
+            limits:
+              memory: "32Mi"
+              cpu: "50m"
+
+      # =======================================================================
+      # Main Application Container
+      # =======================================================================
       containers:
         - name: order-service
-          image: ghcr.io/vkuppan/order-service:latest
+          image: ghcr.io/2025da04290/order-service:sha-9c91c8a@sha256:0fe5a51f9134be24ae8c4231c6a63dd0a1449c4d8fb7abd8b49fcb4b889b4bf8
           imagePullPolicy: Always
           ports:
             - containerPort: 8082
               name: http
+              protocol: TCP
+          # Environment variables for application configuration
           env:
+            # Spring profile for containerized environment
             - name: SPRING_PROFILES_ACTIVE
               value: "docker"
+            # JVM memory settings (tuned for container limits)
             - name: JAVA_OPTS
-              value: "-Xms256m -Xmx512m"
+              value: "-Xms256m -Xmx512m -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+
+            # ===== Service Discovery Configuration =====
+            - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+              valueFrom:
+                configMapKeyRef:
+                  name: services-config
+                  key: eureka-url
+
+            # ===== Database Configuration =====
+            # Database connection URL
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:mysql://order-db:3306/order_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+            # Database username from secret
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: order-db-secret
+                  key: username
+            # Database password from secret
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: order-db-secret
+                  key: password
+            # JDBC driver class
+            - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+              value: "com.mysql.cj.jdbc.Driver"
+
+            # ===== JPA/Hibernate Configuration =====
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_JPA_SHOW_SQL
+              value: "false"
+            - name: SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT
+              value: "org.hibernate.dialect.MySQL8Dialect"
+
+            # ===== Connection Pool Configuration (HikariCP) =====
+            - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+              valueFrom:
+                configMapKeyRef:
+                  name: database-config
+                  key: db-pool-size
+            - name: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
+              valueFrom:
+                configMapKeyRef:
+                  name: database-config
+                  key: db-pool-min-idle
+
+          # Resource limits and requests
           resources:
             requests:
-              memory: "256Mi"
-              cpu: "100m"
+                # Minimum guaranteed resources
+                memory: "512Mi"
+                cpu: "200m"
             limits:
-              memory: "512Mi"
+              # Maximum allowed resources
+              memory: "1Gi"
               cpu: "500m"
+
+          # Readiness probe - determines when pod is ready to receive traffic
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8082
-            initialDelaySeconds: 30
+            initialDelaySeconds: 45
             periodSeconds: 10
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 3
+
+          # Liveness probe - determines if pod should be restarted
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8082
-            initialDelaySeconds: 60
+            initialDelaySeconds: 90
             periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          # Startup probe - gives extra time for slow-starting containers
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8082
+            periodSeconds: 10
+            failureThreshold: 30
+
+      # Graceful shutdown configuration
+      terminationGracePeriodSeconds: 60
+
+      # Pod scheduling preferences
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: order-service
+                topologyKey: kubernetes.io/hostname

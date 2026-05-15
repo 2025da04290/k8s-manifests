@@ -1,0 +1,120 @@
+# =============================================================================
+# Order Database - MySQL Deployment
+# =============================================================================
+# Purpose: MySQL database for the order-service (orders, transactions)
+# Image: MySQL 8.0 (official image)
+# Port: 3306 (MySQL default)
+# Storage: Persistent via PVC to survive pod restarts
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-db
+  labels:
+    app: order-db
+    component: database
+    tier: data
+    version: v1
+spec:
+  # Single replica for database (use StatefulSet for production clustering)
+  replicas: 1
+  # Recreate strategy ensures clean database state during updates
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: order-db
+  template:
+    metadata:
+      labels:
+        app: order-db
+        component: database
+        tier: data
+        version: v1
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3306
+              name: mysql
+              protocol: TCP
+          # Environment variables for MySQL configuration
+          env:
+            # Root password from secret
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: order-db-secret
+                  key: root-password
+            # Database name to create on startup
+            - name: MYSQL_DATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: database-config
+                  key: order-db-name
+            # Application user credentials
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: order-db-secret
+                  key: username
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: order-db-secret
+                  key: password
+          # Resource limits and requests
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          # Liveness probe - checks if MySQL is alive
+          livenessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - "-h"
+                - "localhost"
+                - "-u"
+                - "root"
+                - "-p$(MYSQL_ROOT_PASSWORD)"
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Readiness probe - checks if MySQL is ready
+          readinessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - "-h"
+                - "localhost"
+                - "-u"
+                - "root"
+                - "-p$(MYSQL_ROOT_PASSWORD)"
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Volume mount for persistent data
+          volumeMounts:
+            - name: order-db-storage
+              mountPath: /var/lib/mysql
+            - name: mysql-config
+              mountPath: /etc/mysql/conf.d
+      # Volume definitions
+      volumes:
+        - name: order-db-storage
+          persistentVolumeClaim:
+            claimName: order-db-pvc
+        - name: mysql-config
+          configMap:
+            name: mysql-config
+            optional: true

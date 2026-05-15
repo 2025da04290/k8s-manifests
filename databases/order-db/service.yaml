@@ -1,0 +1,25 @@
+# =============================================================================
+# Order Database - Service
+# =============================================================================
+# Purpose: Provides stable network endpoint for order-db within the cluster
+# Type: ClusterIP (internal access only - databases should not be exposed)
+# DNS: order-db.vk-platform.svc.cluster.local
+# Port: 3306 (MySQL default)
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-db
+  labels:
+    app: order-db
+    component: database
+    tier: data
+spec:
+  type: ClusterIP
+  ports:
+    - port: 3306
+      targetPort: 3306
+      protocol: TCP
+      name: mysql
+  selector:
+    app: order-db

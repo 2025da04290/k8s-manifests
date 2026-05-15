@@ -1,35 +1,74 @@
+# =============================================================================
+# Service Discovery - Eureka Server Deployment
+# =============================================================================
+# Purpose: Netflix Eureka server for service registration and discovery
+# All microservices register with this server and discover each other
+# Port: 8761
+# Dashboard: http://<host>:8761
+# =============================================================================
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: service-discovery
   labels:
     app: service-discovery
+    component: infrastructure
+    tier: service-mesh
     version: v1
 spec:
+  # Single replica is sufficient for development
+  # For production HA, use peer-aware Eureka cluster (2-3 replicas)
   replicas: 1
   selector:
     matchLabels:
       app: service-discovery
+  # Rolling update for zero-downtime deployments
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     metadata:
       labels:
         app: service-discovery
+        component: infrastructure
+        tier: service-mesh
         version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8761"
+        prometheus.io/path: "/actuator/prometheus"
     spec:
-      imagePullSecrets:
-        - name: ghcr-secret
+      # Note: imagePullSecrets not needed for public images
+      # If using private registry, uncomment:
+      # imagePullSecrets:
+      #   - name: ghcr-secret
+
       containers:
         - name: service-discovery
-          image: ghcr.io/vkuppan/service-discovery:latest
+          image: ghcr.io/2025da04290/service-discovery:sha-bf9763e@sha256:26dbb7255685defef08623533b926462cf760f723fdeaf5eb3f01e81f6999f47
           imagePullPolicy: Always
           ports:
             - containerPort: 8761
               name: http
+              protocol: TCP
+          # Environment variables
           env:
+            # Spring profile for containerized environment
             - name: SPRING_PROFILES_ACTIVE
               value: "docker"
+            # JVM memory settings optimized for container
             - name: JAVA_OPTS
-              value: "-Xms256m -Xmx512m"
+              value: "-Xms256m -Xmx384m -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+            # Eureka server configuration
+            # As the Eureka server itself, don't register with another Eureka
+            - name: EUREKA_CLIENT_REGISTER_WITH_EUREKA
+              value: "false"
+            - name: EUREKA_CLIENT_FETCH_REGISTRY
+              value: "false"
+
+          # Resource limits and requests
           resources:
             requests:
               memory: "256Mi"
@@ -37,15 +76,35 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "500m"
+
+          # Readiness probe - determines when pod is ready to receive traffic
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8761
             initialDelaySeconds: 30
             periodSeconds: 10
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 3
+
+          # Liveness probe - determines if pod should be restarted
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8761
             initialDelaySeconds: 60
             periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          # Startup probe - allows extra time for initial startup
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8761
+            periodSeconds: 10
+            failureThreshold: 30
+
+      # Graceful shutdown
+      terminationGracePeriodSeconds: 30

@@ -1,0 +1,132 @@
+# =============================================================================
+# Auth Database - MySQL Deployment
+# =============================================================================
+# Purpose: MySQL database for the auth-service (users, authentication data)
+# Image: MySQL 8.0 (official image)
+# Port: 3306 (MySQL default)
+# Storage: Persistent via PVC to survive pod restarts
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-db
+  labels:
+    app: auth-db
+    component: database
+    tier: data
+    version: v1
+spec:
+  # Single replica for database (use StatefulSet for production clustering)
+  replicas: 1
+  # Recreate strategy ensures clean database state during updates
+  # Avoids issues with multiple pods trying to access the same PVC
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: auth-db
+  template:
+    metadata:
+      labels:
+        app: auth-db
+        component: database
+        tier: data
+        version: v1
+    spec:
+      containers:
+        - name: mysql
+          # Using MySQL 8.0 for latest features and security updates
+          image: mysql:8.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3306
+              name: mysql
+              protocol: TCP
+          # Environment variables for MySQL configuration
+          env:
+            # Root password from secret
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: auth-db-secret
+                  key: root-password
+            # Database name to create on startup
+            - name: MYSQL_DATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: database-config
+                  key: auth-db-name
+            # Application user credentials
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: auth-db-secret
+                  key: username
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: auth-db-secret
+                  key: password
+          # Resource limits and requests
+          resources:
+            requests:
+              # Minimum resources guaranteed
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              # Maximum resources allowed
+              memory: "512Mi"
+              cpu: "500m"
+          # Liveness probe - checks if MySQL is alive
+          livenessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - "-h"
+                - "localhost"
+                - "-u"
+                - "root"
+                - "-p$(MYSQL_ROOT_PASSWORD)"
+            # Wait for MySQL to fully start before checking
+            initialDelaySeconds: 30
+            # Check every 10 seconds
+            periodSeconds: 10
+            # Wait up to 5 seconds for response
+            timeoutSeconds: 5
+            # Restart after 3 consecutive failures
+            failureThreshold: 3
+          # Readiness probe - checks if MySQL is ready to accept connections
+          readinessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - "-h"
+                - "localhost"
+                - "-u"
+                - "root"
+                - "-p$(MYSQL_ROOT_PASSWORD)"
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Volume mount for persistent data
+          volumeMounts:
+            - name: auth-db-storage
+              # MySQL data directory
+              mountPath: /var/lib/mysql
+            # MySQL configuration file (optional tuning)
+            - name: mysql-config
+              mountPath: /etc/mysql/conf.d
+      # Volume definitions
+      volumes:
+        # Persistent storage from PVC
+        - name: auth-db-storage
+          persistentVolumeClaim:
+            claimName: auth-db-pvc
+        # MySQL configuration from ConfigMap
+        - name: mysql-config
+          configMap:
+            name: mysql-config
+            optional: true

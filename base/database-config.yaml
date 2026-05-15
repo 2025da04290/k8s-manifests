@@ -1,0 +1,35 @@
+# =============================================================================
+# Database Configuration - ConfigMap
+# =============================================================================
+# Purpose: Non-sensitive database configuration values
+# Contains: Database names, hosts, ports, and connection pool settings
+#
+# This ConfigMap is referenced by:
+# - Database deployments (for MYSQL_DATABASE)
+# - Application services (for connection strings)
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: database-config
+  labels:
+    component: database
+    tier: config
+data:
+  # Auth Database Configuration
+  auth-db-name: "auth_db"
+  auth-db-host: "auth-db"
+  auth-db-port: "3306"
+
+  # Order Database Configuration
+  order-db-name: "order_db"
+  order-db-host: "order-db"
+  order-db-port: "3306"
+
+  # Connection Pool Settings (can be overridden in overlays)
+  # Hikari connection pool settings for Spring Boot
+  db-pool-size: "5"
+  db-pool-min-idle: "2"
+  db-connection-timeout: "30000"
+  db-idle-timeout: "600000"
+  db-max-lifetime: "1800000"
