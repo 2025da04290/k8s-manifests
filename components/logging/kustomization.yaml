@@ -1,0 +1,14 @@
+# Component: logging - Elasticsearch + Kibana + Filebeat (container logs of the platform namespace).
+# Single-node Elasticsearch with security OFF: fine for testing, reach it only through port-forward.
+# Old indices are deleted after 3 days by a CronJob so the small disk does not fill up.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - elasticsearch.yaml
+  - kibana.yaml
+  - filebeat.yaml
+  - jobs.yaml
+configMapGenerator:
+  - name: filebeat-config
+    files: [filebeat.yml]
+    options: {disableNameSuffixHash: true}

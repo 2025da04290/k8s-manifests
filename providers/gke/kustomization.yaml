@@ -1,0 +1,15 @@
+# =============================================================================
+# Provider: Google Kubernetes Engine (GKE)
+# =============================================================================
+# GKE needs no changes for this stack: the default StorageClass is used and a
+# Service of type LoadBalancer creates a Google load balancer automatically.
+# Optional examples (uncomment and edit):
+#   - reserve a static IP:  spec.loadBalancerIP: <reserved-ip>
+#   - internal-only LB:     annotation networking.gke.io/load-balancer-type: Internal
+# Note: GKE Autopilot rejects privileged containers, which the Elasticsearch
+# vm.max_map_count init container needs. Use GKE Standard for the logging component.
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches: []

@@ -48,7 +48,7 @@ validate_prerequisites() {
     # Check overlay exists
     if [ ! -d "$OVERLAY_PATH" ]; then
         print_error "Overlay directory not found: $OVERLAY_PATH"
-        print_info "Available environments: local, staging, production"
+        print_info "Available environments: $(ls "${PROJECT_ROOT}/overlays" | tr "\n" " ")"
         exit 1
     fi
 

@@ -406,3 +406,40 @@ Before deploying to production:
 8. **Backup**: Implement database backup strategy
 9. **TLS**: Enable TLS for all services
 10. **Image Tags**: Pin specific image versions (never use `latest`)
+
+---
+
+## Portable layout (DigitalOcean today, Google Cloud or anything else later)
+
+```
+base/ databases/ <service>/ frontend/   -> the apps, no provider specifics
+components/                             -> optional building blocks
+    lowmem          1 replica, small JVMs, small MySQL (testing footprint)
+    public-lb       frontend gets a cloud LoadBalancer, gateway stays internal
+    rabbitmq        broker + management UI + Prometheus metrics
+    monitoring      Prometheus + Grafana (dashboard "VK Platform overview")
+    logging         Elasticsearch + Kibana + Filebeat (3 day retention)
+    pinpoint        Pinpoint APM server (experimental, ~2.5 GB RAM)
+    pinpoint-agent  attaches the Pinpoint agent to the 4 services (experimental)
+providers/doks | gke                    -> the ONLY provider specific part (LB annotations)
+overlays/<name>                         -> picks resources + components + one provider
+```
+
+Why it moves easily: no manifest names a StorageClass (every provider uses its default),
+there are no Helm charts, and the cloud-specific bits are two tiny files in `providers/`.
+
+| Overlay | Contains | Nodes (2 vCPU / 4 GB) |
+|---|---|---|
+| `doks-minimal` | apps only | 1 |
+| `doks` | apps + RabbitMQ + Prometheus/Grafana + Elasticsearch/Kibana | 2 |
+| `doks-full` | `doks` + Pinpoint (experimental) | 3 |
+| `gke` | same as `doks` on Google Kubernetes Engine (Standard) | 2 |
+
+```bash
+kubectl apply -k overlays/doks/          # deploy (or ./scripts/deploy.sh doks)
+./scripts/tools.sh grafana               # open a tool UI through port-forward
+```
+
+To add another provider (AKS, EKS, ...): copy `providers/gke`, add its annotations if needed,
+and copy `overlays/gke` pointing at it. Nothing else changes.
+Tool credentials in the repo are testing values; replace them before real use.

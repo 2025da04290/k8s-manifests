@@ -63,8 +63,8 @@ spec:
       # =======================================================================
       containers:
         - name: frontend
-          image: frontend:latest
-          imagePullPolicy: IfNotPresent
+          image: ghcr.io/2025da04290/microservices-ui:latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
               name: http

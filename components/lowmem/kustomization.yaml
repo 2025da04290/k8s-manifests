@@ -1,0 +1,140 @@
+# =============================================================================
+# Component: lowmem
+# =============================================================================
+# Testing footprint for any cluster: 1 replica per service, small JVM heaps,
+# small MySQL, longer startup probes. Nothing here is provider specific.
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  # ----- 1 replica everywhere -----
+  - target: {kind: Deployment, name: auth-service}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+  - target: {kind: Deployment, name: order-service}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+  - target: {kind: Deployment, name: frontend}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+
+  # ----- Small JVMs: heap capped well below the container limit -----
+  - target: {kind: Deployment, name: auth-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: auth-service}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: auth-service
+                env:
+                  - name: JAVA_OPTS
+                    value: "-Xms64m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+                  - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+                    value: "3"
+                resources:
+                  requests: {memory: 320Mi, cpu: 100m}
+                  limits: {memory: 512Mi, cpu: 700m}
+  - target: {kind: Deployment, name: order-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: order-service}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: order-service
+                env:
+                  - name: JAVA_OPTS
+                    value: "-Xms64m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+                  - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+                    value: "3"
+                resources:
+                  requests: {memory: 320Mi, cpu: 100m}
+                  limits: {memory: 512Mi, cpu: 700m}
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: api-gateway}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: api-gateway
+                env:
+                  - name: JAVA_OPTS
+                    value: "-Xms64m -Xmx224m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+                resources:
+                  requests: {memory: 320Mi, cpu: 100m}
+                  limits: {memory: 512Mi, cpu: 700m}
+  - target: {kind: Deployment, name: service-discovery}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: service-discovery}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: service-discovery
+                env:
+                  - name: JAVA_OPTS
+                    value: "-Xms48m -Xmx160m -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+                resources:
+                  requests: {memory: 224Mi, cpu: 50m}
+                  limits: {memory: 384Mi, cpu: 500m}
+
+  # ----- Small MySQL -----
+  - target: {kind: Deployment, name: auth-db}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/resources/requests/memory, value: 192Mi}
+      - {op: replace, path: /spec/template/spec/containers/0/resources/limits/memory, value: 384Mi}
+  - target: {kind: Deployment, name: order-db}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/resources/requests/memory, value: 192Mi}
+      - {op: replace, path: /spec/template/spec/containers/0/resources/limits/memory, value: 384Mi}
+  - target: {kind: ConfigMap, name: mysql-config}
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: mysql-config}
+      data:
+        custom.cnf: |
+          [mysqld]
+          character-set-server=utf8mb4
+          collation-server=utf8mb4_unicode_ci
+          innodb_buffer_pool_size=64M
+          innodb_log_file_size=32M
+          performance_schema=OFF
+          max_connections=40
+          skip-log-bin
+          innodb_flush_log_at_trx_commit=2
+          [client]
+          default-character-set=utf8mb4
+
+  # ----- Slow first start on a small node: allow ~10 minutes -----
+  - target: {kind: Deployment, name: auth-service}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 60}
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/periodSeconds, value: 10}
+  - target: {kind: Deployment, name: order-service}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 60}
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/periodSeconds, value: 10}
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 60}
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/periodSeconds, value: 10}
+  - target: {kind: Deployment, name: service-discovery}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 60}
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/periodSeconds, value: 10}
+

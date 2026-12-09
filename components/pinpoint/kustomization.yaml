@@ -1,0 +1,13 @@
+# =============================================================================
+# Component: pinpoint  (EXPERIMENTAL - not verified on a live cluster)
+# =============================================================================
+# Pinpoint APM server side: ZooKeeper + HBase + Collector + Web UI.
+# Needs about 2.5 GB of memory on top of everything else (plan for 3 x 4 GB nodes).
+# Pair it with components/pinpoint-agent, which attaches the Java agent to the
+# four Spring services. Image tags are pinned to 2.5.4; check Docker Hub for
+# pinpointdocker/pinpoint-{hbase,collector,web,agent} if a pull fails.
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - pinpoint.yaml

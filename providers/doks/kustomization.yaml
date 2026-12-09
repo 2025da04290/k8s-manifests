@@ -1,0 +1,13 @@
+# =============================================================================
+# Provider: DigitalOcean Kubernetes (DOKS)
+# =============================================================================
+# Only things that differ per provider belong here. Storage needs nothing: DOKS
+# default StorageClass (do-block-storage) is used because manifests set none.
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - target: {kind: Service, name: frontend}
+    patch: |-
+      - {op: add, path: /metadata/annotations, value: {service.beta.kubernetes.io/do-loadbalancer-name: vk-platform-lb}}

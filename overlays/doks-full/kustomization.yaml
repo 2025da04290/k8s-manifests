@@ -1,0 +1,11 @@
+# DOKS: everything in overlays/doks plus Pinpoint APM (experimental).
+# Plan for 3 nodes of 2 vCPU / 4 GB.
+#   kubectl apply -k overlays/doks-full/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vk-platform
+resources:
+  - ../doks
+components:
+  - ../../components/pinpoint
+  - ../../components/pinpoint-agent

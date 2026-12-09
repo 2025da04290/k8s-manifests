@@ -1,0 +1,22 @@
+# Google Kubernetes Engine (GKE Standard): same stack as overlays/doks, different provider layer.
+#   kubectl apply -k overlays/gke/
+# For Pinpoint add:  ../../components/pinpoint  and  ../../components/pinpoint-agent
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vk-platform
+resources:
+  - ../../base
+  - ../../databases/auth-db
+  - ../../databases/order-db
+  - ../../service-discovery
+  - ../../auth-service
+  - ../../order-service
+  - ../../api-gateway
+  - ../../frontend
+components:
+  - ../../components/lowmem
+  - ../../components/public-lb
+  - ../../components/rabbitmq
+  - ../../components/monitoring
+  - ../../components/logging
+  - ../../providers/gke

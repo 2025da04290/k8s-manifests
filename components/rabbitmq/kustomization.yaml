@@ -1,0 +1,8 @@
+# Component: rabbitmq - single-node broker with management UI and Prometheus metrics
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - secret.yaml
+  - configmap.yaml
+  - statefulset.yaml
+  - service.yaml

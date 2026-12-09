@@ -1,0 +1,123 @@
+# =============================================================================
+# Component: pinpoint-agent  (EXPERIMENTAL - pairs with components/pinpoint)
+# =============================================================================
+# Attaches the Pinpoint Java agent to the four services without rebuilding their
+# images: an init container copies the agent into a shared volume and
+# JAVA_TOOL_OPTIONS makes the JVM load it. Memory limits rise to 640Mi (agent overhead).
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - target: {kind: Deployment, name: auth-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: auth-service}
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: pinpoint-agent
+                image: pinpointdocker/pinpoint-agent:2.5.4
+                command: ["sh", "-c", "cp -r /pinpoint-agent/. /agent-share/"]
+                volumeMounts:
+                  - {name: pinpoint-agent, mountPath: /agent-share}
+                resources:
+                  limits: {memory: 128Mi, cpu: 200m}
+            containers:
+              - name: auth-service
+                env:
+                  - name: JAVA_TOOL_OPTIONS
+                    value: "-javaagent:/pinpoint-agent/pinpoint-bootstrap-2.5.4.jar -Dpinpoint.agentId=auth-svc-1 -Dpinpoint.applicationName=auth-service -Dprofiler.transport.grpc.collector.ip=pinpoint-collector"
+                resources:
+                  limits: {memory: 640Mi}
+                volumeMounts:
+                  - {name: pinpoint-agent, mountPath: /pinpoint-agent}
+            volumes:
+              - name: pinpoint-agent
+                emptyDir: {}
+  - target: {kind: Deployment, name: order-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: order-service}
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: pinpoint-agent
+                image: pinpointdocker/pinpoint-agent:2.5.4
+                command: ["sh", "-c", "cp -r /pinpoint-agent/. /agent-share/"]
+                volumeMounts:
+                  - {name: pinpoint-agent, mountPath: /agent-share}
+                resources:
+                  limits: {memory: 128Mi, cpu: 200m}
+            containers:
+              - name: order-service
+                env:
+                  - name: JAVA_TOOL_OPTIONS
+                    value: "-javaagent:/pinpoint-agent/pinpoint-bootstrap-2.5.4.jar -Dpinpoint.agentId=order-svc-1 -Dpinpoint.applicationName=order-service -Dprofiler.transport.grpc.collector.ip=pinpoint-collector"
+                resources:
+                  limits: {memory: 640Mi}
+                volumeMounts:
+                  - {name: pinpoint-agent, mountPath: /pinpoint-agent}
+            volumes:
+              - name: pinpoint-agent
+                emptyDir: {}
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: api-gateway}
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: pinpoint-agent
+                image: pinpointdocker/pinpoint-agent:2.5.4
+                command: ["sh", "-c", "cp -r /pinpoint-agent/. /agent-share/"]
+                volumeMounts:
+                  - {name: pinpoint-agent, mountPath: /agent-share}
+                resources:
+                  limits: {memory: 128Mi, cpu: 200m}
+            containers:
+              - name: api-gateway
+                env:
+                  - name: JAVA_TOOL_OPTIONS
+                    value: "-javaagent:/pinpoint-agent/pinpoint-bootstrap-2.5.4.jar -Dpinpoint.agentId=gateway-1 -Dpinpoint.applicationName=api-gateway -Dprofiler.transport.grpc.collector.ip=pinpoint-collector"
+                resources:
+                  limits: {memory: 640Mi}
+                volumeMounts:
+                  - {name: pinpoint-agent, mountPath: /pinpoint-agent}
+            volumes:
+              - name: pinpoint-agent
+                emptyDir: {}
+  - target: {kind: Deployment, name: service-discovery}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: service-discovery}
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: pinpoint-agent
+                image: pinpointdocker/pinpoint-agent:2.5.4
+                command: ["sh", "-c", "cp -r /pinpoint-agent/. /agent-share/"]
+                volumeMounts:
+                  - {name: pinpoint-agent, mountPath: /agent-share}
+                resources:
+                  limits: {memory: 128Mi, cpu: 200m}
+            containers:
+              - name: service-discovery
+                env:
+                  - name: JAVA_TOOL_OPTIONS
+                    value: "-javaagent:/pinpoint-agent/pinpoint-bootstrap-2.5.4.jar -Dpinpoint.agentId=discovery-1 -Dpinpoint.applicationName=service-discovery -Dprofiler.transport.grpc.collector.ip=pinpoint-collector"
+                resources:
+                  limits: {memory: 640Mi}
+                volumeMounts:
+                  - {name: pinpoint-agent, mountPath: /pinpoint-agent}
+            volumes:
+              - name: pinpoint-agent
+                emptyDir: {}

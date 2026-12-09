@@ -1,0 +1,17 @@
+# =============================================================================
+# Component: public-lb
+# =============================================================================
+# One public entry point: the frontend (nginx) gets a cloud LoadBalancer and
+# proxies /auth, /order and /actuator to the gateway, which stays internal.
+# Provider specific annotations live in providers/<name>/.
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - target: {kind: Service, name: frontend}
+    patch: |-
+      - {op: replace, path: /spec/type, value: LoadBalancer}
+  - target: {kind: Service, name: api-gateway}
+    patch: |-
+      - {op: replace, path: /spec/type, value: ClusterIP}

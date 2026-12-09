@@ -1,0 +1,22 @@
+# DOKS: apps + RabbitMQ + Prometheus/Grafana + Elasticsearch/Kibana.
+# Plan for 2 nodes of 2 vCPU / 4 GB.
+#   kubectl apply -k overlays/doks/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vk-platform
+resources:
+  - ../../base
+  - ../../databases/auth-db
+  - ../../databases/order-db
+  - ../../service-discovery
+  - ../../auth-service
+  - ../../order-service
+  - ../../api-gateway
+  - ../../frontend
+components:
+  - ../../components/lowmem
+  - ../../components/public-lb
+  - ../../components/rabbitmq
+  - ../../components/monitoring
+  - ../../components/logging
+  - ../../providers/doks

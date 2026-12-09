@@ -2,7 +2,7 @@
 # Auth Database - PersistentVolumeClaim
 # =============================================================================
 # Purpose: Provides persistent storage for the auth-service MySQL database
-# Storage: Uses Minikube's standard StorageClass for dynamic provisioning
+# Storage: no storageClassName on purpose, so every provider uses its default class
 # Size: 1Gi (adjust based on expected data volume)
 # Access Mode: ReadWriteOnce (single node access, typical for databases)
 # =============================================================================
@@ -15,9 +15,6 @@ metadata:
     component: database
     tier: data
 spec:
-  # StorageClass 'standard' is available in Minikube by default
-  # For cloud deployments, change to: gp2 (AWS), standard (GCP), managed-premium (Azure)
-  storageClassName: standard
   accessModes:
     # ReadWriteOnce: Volume can be mounted as read-write by a single node
     # This is the typical mode for database workloads

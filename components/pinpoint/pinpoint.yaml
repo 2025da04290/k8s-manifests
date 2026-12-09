@@ -1,0 +1,162 @@
+# ZooKeeper. The Service is called zoo1 because the Pinpoint HBase image expects that name.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zoo1
+  labels: {app: zoo1, component: pinpoint}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: zoo1}
+  template:
+    metadata:
+      labels: {app: zoo1, component: pinpoint}
+    spec:
+      containers:
+        - name: zookeeper
+          image: zookeeper:3.8
+          ports:
+            - {name: client, containerPort: 2181}
+          env:
+            - {name: ZOO_MY_ID, value: "1"}
+            - {name: JVMFLAGS, value: "-Xms64m -Xmx128m"}
+          resources:
+            requests: {memory: 128Mi, cpu: 50m}
+            limits: {memory: 256Mi, cpu: 300m}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zoo1
+  labels: {app: zoo1}
+spec:
+  selector: {app: zoo1}
+  ports:
+    - {name: client, port: 2181}
+---
+# HBase storage. Data is kept in the pod only (emptyDir): traces are lost when it restarts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pinpoint-hbase
+  labels: {app: pinpoint-hbase, component: pinpoint}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: pinpoint-hbase}
+  template:
+    metadata:
+      labels: {app: pinpoint-hbase, component: pinpoint}
+    spec:
+      containers:
+        - name: hbase
+          image: pinpointdocker/pinpoint-hbase:2.5.4
+          ports:
+            - {name: zk, containerPort: 2181}
+            - {name: master, containerPort: 16000}
+            - {name: master-ui, containerPort: 16010}
+            - {name: regionserver, containerPort: 16020}
+          resources:
+            requests: {memory: 1Gi, cpu: 200m}
+            limits: {memory: 1536Mi, cpu: 1000m}
+          readinessProbe:
+            tcpSocket: {port: 16010}
+            initialDelaySeconds: 60
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pinpoint-hbase
+  labels: {app: pinpoint-hbase}
+spec:
+  selector: {app: pinpoint-hbase}
+  ports:
+    - {name: zk, port: 2181}
+    - {name: master, port: 16000}
+    - {name: master-ui, port: 16010}
+    - {name: regionserver, port: 16020}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pinpoint-collector
+  labels: {app: pinpoint-collector, component: pinpoint}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: pinpoint-collector}
+  template:
+    metadata:
+      labels: {app: pinpoint-collector, component: pinpoint}
+    spec:
+      containers:
+        - name: collector
+          image: pinpointdocker/pinpoint-collector:2.5.4
+          ports:
+            - {name: grpc-agent, containerPort: 9991}
+            - {name: grpc-stat, containerPort: 9992}
+            - {name: grpc-span, containerPort: 9993}
+          env:
+            - {name: JVM_OPTS, value: "-Xms128m -Xmx384m"}
+            - {name: SPRING_PROFILES_ACTIVE, value: release}
+            - {name: CLUSTER_ENABLE, value: "true"}
+            - {name: CLUSTER_ZOOKEEPER_ADDRESS, value: zoo1}
+            - {name: HBASE_HOST, value: pinpoint-hbase}
+            - {name: HBASE_PORT, value: "2181"}
+          resources:
+            requests: {memory: 512Mi, cpu: 100m}
+            limits: {memory: 768Mi, cpu: 700m}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pinpoint-collector
+  labels: {app: pinpoint-collector}
+spec:
+  selector: {app: pinpoint-collector}
+  ports:
+    - {name: grpc-agent, port: 9991}
+    - {name: grpc-stat, port: 9992}
+    - {name: grpc-span, port: 9993}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pinpoint-web
+  labels: {app: pinpoint-web, component: pinpoint}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: pinpoint-web}
+  template:
+    metadata:
+      labels: {app: pinpoint-web, component: pinpoint}
+    spec:
+      containers:
+        - name: web
+          image: pinpointdocker/pinpoint-web:2.5.4
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: JVM_OPTS, value: "-Xms128m -Xmx384m"}
+            - {name: SPRING_PROFILES_ACTIVE, value: release}
+            - {name: CLUSTER_ENABLE, value: "true"}
+            - {name: CLUSTER_ZOOKEEPER_ADDRESS, value: zoo1}
+            - {name: HBASE_HOST, value: pinpoint-hbase}
+            - {name: HBASE_PORT, value: "2181"}
+            - {name: CONFIG_SENDUSAGE, value: "false"}
+          resources:
+            requests: {memory: 512Mi, cpu: 100m}
+            limits: {memory: 768Mi, cpu: 700m}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pinpoint-web
+  labels: {app: pinpoint-web}
+spec:
+  selector: {app: pinpoint-web}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
