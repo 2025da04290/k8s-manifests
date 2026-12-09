@@ -1,0 +1,187 @@
+# =============================================================================
+# Kustomize overlay: DigitalOcean Kubernetes, minimal testing footprint
+# =============================================================================
+# Target: 1 node (2 vCPU / 4 GB). Everything runs with 1 replica and small
+# CPU/memory limits. MySQL runs in-cluster on small DigitalOcean block volumes.
+#
+# Traffic path:  browser -> DO load balancer -> frontend (nginx)
+#                  nginx serves the Angular UI and proxies /auth, /order,
+#                  /actuator to the api-gateway Service (ClusterIP).
+#
+# Usage:  kubectl apply -k overlays/doks-minimal/
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - ../../databases/auth-db
+  - ../../databases/order-db
+  - ../../service-discovery
+  - ../../auth-service
+  - ../../order-service
+  - ../../api-gateway
+  - ../../frontend
+
+namespace: vk-platform
+
+commonLabels:
+  environment: doks-minimal
+
+# The Orderly UI image is built by GitHub Actions in 2025da04290/microservices-ui
+images:
+  - name: frontend
+    newName: ghcr.io/2025da04290/microservices-ui
+    newTag: latest
+
+patches:
+  # ----- 1 replica everywhere -----
+  - target: {kind: Deployment, name: auth-service}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+  - target: {kind: Deployment, name: order-service}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+  - target: {kind: Deployment, name: frontend}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+
+  # ----- Small JVMs: heap capped well below the container limit -----
+  - target: {kind: Deployment, name: auth-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: auth-service}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: auth-service
+                env:
+                  - name: JAVA_OPTS
+                    value: "-Xms64m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+                  - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+                    value: "3"
+                resources:
+                  requests: {memory: 320Mi, cpu: 100m}
+                  limits: {memory: 512Mi, cpu: 700m}
+  - target: {kind: Deployment, name: order-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: order-service}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: order-service
+                env:
+                  - name: JAVA_OPTS
+                    value: "-Xms64m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+                  - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+                    value: "3"
+                resources:
+                  requests: {memory: 320Mi, cpu: 100m}
+                  limits: {memory: 512Mi, cpu: 700m}
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: api-gateway}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: api-gateway
+                env:
+                  - name: JAVA_OPTS
+                    value: "-Xms64m -Xmx224m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+                resources:
+                  requests: {memory: 320Mi, cpu: 100m}
+                  limits: {memory: 512Mi, cpu: 700m}
+  - target: {kind: Deployment, name: service-discovery}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: service-discovery}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: service-discovery
+                env:
+                  - name: JAVA_OPTS
+                    value: "-Xms48m -Xmx160m -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+                resources:
+                  requests: {memory: 224Mi, cpu: 50m}
+                  limits: {memory: 384Mi, cpu: 500m}
+
+  # ----- Small MySQL -----
+  - target: {kind: Deployment, name: auth-db}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/resources/requests/memory, value: 192Mi}
+      - {op: replace, path: /spec/template/spec/containers/0/resources/limits/memory, value: 384Mi}
+  - target: {kind: Deployment, name: order-db}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/resources/requests/memory, value: 192Mi}
+      - {op: replace, path: /spec/template/spec/containers/0/resources/limits/memory, value: 384Mi}
+  - target: {kind: ConfigMap, name: mysql-config}
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: mysql-config}
+      data:
+        custom.cnf: |
+          [mysqld]
+          character-set-server=utf8mb4
+          collation-server=utf8mb4_unicode_ci
+          innodb_buffer_pool_size=64M
+          innodb_log_file_size=32M
+          performance_schema=OFF
+          max_connections=40
+          skip-log-bin
+          innodb_flush_log_at_trx_commit=2
+          [client]
+          default-character-set=utf8mb4
+
+  # ----- DigitalOcean block storage instead of Minikube's "standard" class -----
+  - target: {kind: PersistentVolumeClaim, name: auth-db-pvc}
+    patch: |-
+      - {op: replace, path: /spec/storageClassName, value: do-block-storage}
+  - target: {kind: PersistentVolumeClaim, name: order-db-pvc}
+    patch: |-
+      - {op: replace, path: /spec/storageClassName, value: do-block-storage}
+
+  # ----- Slow first start on a small node: allow ~10 minutes -----
+  - target: {kind: Deployment, name: auth-service}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 60}
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/periodSeconds, value: 10}
+  - target: {kind: Deployment, name: order-service}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 60}
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/periodSeconds, value: 10}
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 60}
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/periodSeconds, value: 10}
+  - target: {kind: Deployment, name: service-discovery}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 60}
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/periodSeconds, value: 10}
+
+  # ----- Frontend: always pull the latest UI build; one public entry point -----
+  - target: {kind: Deployment, name: frontend}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/imagePullPolicy, value: Always}
+  - target: {kind: Service, name: frontend}
+    patch: |-
+      - {op: replace, path: /spec/type, value: LoadBalancer}
+      - {op: add, path: /metadata/annotations, value: {service.beta.kubernetes.io/do-loadbalancer-name: orderly-lb}}
+  # The gateway is reached only through the frontend's nginx
+  - target: {kind: Service, name: api-gateway}
+    patch: |-
+      - {op: replace, path: /spec/type, value: ClusterIP}
